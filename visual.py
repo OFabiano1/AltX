@@ -110,6 +110,7 @@ CATEGORIAS = {
     "Economia":  "Economia",
     "Axolotl Bet": "Axolotl Bet",
     "Mudae":     "Mudae",
+    "Natal":     "Natal",
     "osu!":      "osu!",
     "Minecraft": "Minecraft",
     "Deadlock":  "Deadlock",

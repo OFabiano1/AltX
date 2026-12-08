@@ -9,6 +9,7 @@ from discord.ext import commands
 
 import visual
 import data
+from cogs.natal import NATAL, linha_conquista
 
 # utc-3 fixo, igual o resto do bot: o daily vira a meia-noite de brasilia.
 TZ = timezone(timedelta(hours=-3))
@@ -22,6 +23,11 @@ def hoje_daily() -> str:
 # ─── ganhos ───
 DAILY_DIAMANTES = 100
 DAILY_AMETISTA = 2
+
+# pacote de natal: so no daily do dia 25.
+NATAL_DIAMANTES = 50
+NATAL_AMETISTA = 1
+NATAL_PRESENTES = 20
 
 MSG_COOLDOWN = 60  # segundos
 MSG_DIMA_MIN = 2
@@ -46,8 +52,8 @@ AURAS = {
 }
 
 # ─── axolotls colecionáveis (gacha, peso soma 100) ───
-# bruxinho e demonio tem peso 0: nunca saem no giro, so
-# na caixa rara. peso 0 no random.choices nunca e sorteado.
+# peso 0 nunca sai no giro: bruxinho e demonio so na caixa rara,
+# noel e rena so trocando presentes de natal.
 AXOLOTLS = {
     "bebe":      {"nome": "bebê axolotl",       "rar": "comum",    "peso": 25},
     "rosa":      {"nome": "axolotl rosa",       "rar": "comum",    "peso": 16},
@@ -67,10 +73,20 @@ AXOLOTLS = {
     "roxo":      {"nome": "axolotl roxo",       "rar": "lendário", "peso": 0.1},
     "bruxinho":  {"nome": "axolotl bruxinho",   "rar": "lendário", "peso": 0},
     "demonio":   {"nome": "axolotl demônio",    "rar": "lendário", "peso": 0},
+    "noel":      {"nome": "axolotl noel",       "rar": "lendário", "peso": 0},
+    "rena":      {"nome": "axolotl rena",       "rar": "lendário", "peso": 0},
 }
 
 # ids antigos renomeados: quem ja tem no banco continua vendo o nome certo.
 ALIAS_AXOLOTL = {"glitch": "bugado"}
+
+# ─── loja de presentes (id -> nome, preço em presentes, descrição) ───
+PRESENTES_LOJA = {
+    "ametista1": {"nome": "1 ametista",    "preco": 20,  "desc": "embrulhada com carinho"},
+    "dima50":    {"nome": "50 diamantes",  "preco": 30,  "desc": "o fundo do saco do noel"},
+    "noel":      {"nome": "axolotl noel",  "preco": 300, "desc": "exclusivo de natal, lendário"},
+    "rena":      {"nome": "axolotl rena",  "preco": 500, "desc": "exclusivo de natal, lendário"},
+}
 
 # ─── caixas (loot box: 3 axolotls por abertura) ───
 CAIXA_CUSTO = 150       # diamantes pela caixa comum
@@ -104,6 +120,10 @@ COR_RAR = {
 # opções de aura pros slash (nome bonito -> id).
 _ESCOLHAS_AURA = [
     app_commands.Choice(name=info["nome"], value=aid) for aid, info in AURAS.items()
+]
+# tudo que o /buy vende: auras + itens de presentes.
+_ESCOLHAS_BUY = _ESCOLHAS_AURA + [
+    app_commands.Choice(name=info["nome"], value=iid) for iid, info in PRESENTES_LOJA.items()
 ]
 
 
@@ -186,6 +206,7 @@ def _embed_saldo(
     aura_id: str | None,
     total_axo: int,
     buffs: dict | None = None,
+    conquistas: list[tuple[str, str]] | None = None,
 ) -> discord.Embed:
     aura_nome = AURAS[aura_id]["nome"] if aura_id in AURAS else "nenhuma"
     embed = discord.Embed(
@@ -199,6 +220,10 @@ def _embed_saldo(
     texto_buffs = _texto_buffs(buffs or {})
     if texto_buffs:
         embed.add_field(name="⚡ buffs", value=texto_buffs, inline=False)
+    if conquistas:
+        embed.add_field(
+            name="🏅 conquistas", value="\n".join(linha_conquista(conquistas)), inline=False
+        )
     embed.set_thumbnail(url=membro.display_avatar.url)
     embed.set_footer(text=visual.FOOTER)
     return embed
@@ -276,6 +301,7 @@ class CaixaView(discord.ui.View):
 # emoji de cada secao da loja.
 LOJA_EMOJIS = {
     "Auras": "✨",
+    "Presentes": "🎄",
     "Caixas": "🎁",
 }
 
@@ -313,10 +339,10 @@ def _embed_loja_secao(titulo: str, descricao: str, saldo: str, rodape: str) -> d
 
 
 def _secoes_loja(
-    dima: int, amet: int, aura: str | None, minhas: set, barra: str
+    dima: int, amet: int, aura: str | None, minhas: set, presentes: int, barra: str
 ) -> list[tuple[str, discord.Embed]]:
-    """2 secoes prontas: [(titulo, embed)]. `barra` e `>` ou `/` pros exemplos."""
-    saldo = f"**{dima}** {visual.DIAMANTE} • **{amet}** {visual.AMETHYST}"
+    """3 secoes prontas: [(titulo, embed)]. `barra` e `>` ou `/` pros exemplos."""
+    saldo = f"**{dima}** {visual.DIAMANTE} • **{amet}** {visual.AMETHYST} • **{presentes}** 🎁"
     linhas_auras = []
     for aid, info in AURAS.items():
         dono = "(sua)" if aid in minhas else ""
@@ -324,6 +350,10 @@ def _secoes_loja(
         linhas_auras.append(
             f"`{aid}` — **{info['nome']}** — **{info['preco']}** {visual.AMETHYST} {dono}{equip}\n└ {info['desc']}"
         )
+    linhas_presentes = [
+        f"`{iid}` — **{info['nome']}** — **{info['preco']}** 🎁\n└ {info['desc']}"
+        for iid, info in PRESENTES_LOJA.items()
+    ]
     texto_caixas = (
         f"`{barra}roll` — **{ROLL_CUSTO}** {visual.AMETHYST} por giro. sorteia 1 axolotl.\n\n"
         f"`{barra}box` — **{CAIXA_CUSTO}** {visual.DIAMANTE}: 3 axolotls do pool normal.\n\n"
@@ -339,6 +369,15 @@ def _secoes_loja(
                 + "\n\n".join(linhas_auras),
                 saldo,
                 f"{barra}buy <id> compra aura • {barra}equipar <id>",
+            ),
+        ),
+        (
+            "Presentes",
+            _embed_loja_secao(
+                "Presentes",
+                "troca os presentes de natal.\n\n" + "\n\n".join(linhas_presentes),
+                saldo,
+                f"{barra}buy <id> troca com presentes",
             ),
         ),
         (
@@ -437,13 +476,14 @@ class Economia(commands.Cog, name="Economia"):
         """veja seus diamantes, ametista, aura e coleção."""
         membro = membro or ctx.author
         # leituras independentes, roda junto.
-        (dima, amet, aura), colecao, buffs = await asyncio.gather(
+        (dima, amet, aura), colecao, buffs, conquistas = await asyncio.gather(
             asyncio.to_thread(data.buscar_saldo, membro.id),
             asyncio.to_thread(data.buscar_colecao, membro.id),
             asyncio.to_thread(data.buffs_ativos, membro.id),
+            asyncio.to_thread(data.conquistas_de, membro.id),
         )
         total = sum(q for _, q in colecao)
-        await ctx.send(embed=_embed_saldo(membro, dima, amet, aura, total, buffs))
+        await ctx.send(embed=_embed_saldo(membro, dima, amet, aura, total, buffs, conquistas))
 
     @app_commands.command(name="saldo", description="veja seus diamantes, ametista, aura e coleção.")
     @app_commands.describe(membro="ver o saldo de outro membro (opcional)")
@@ -452,49 +492,57 @@ class Economia(commands.Cog, name="Economia"):
     ):
         membro = membro or interaction.user
         # leituras independentes, roda junto.
-        (dima, amet, aura), colecao, buffs = await asyncio.gather(
+        (dima, amet, aura), colecao, buffs, conquistas = await asyncio.gather(
             asyncio.to_thread(data.buscar_saldo, membro.id),
             asyncio.to_thread(data.buscar_colecao, membro.id),
             asyncio.to_thread(data.buffs_ativos, membro.id),
+            asyncio.to_thread(data.conquistas_de, membro.id),
         )
         total = sum(q for _, q in colecao)
         await interaction.response.send_message(
-            embed=_embed_saldo(membro, dima, amet, aura, total, buffs)
+            embed=_embed_saldo(membro, dima, amet, aura, total, buffs, conquistas)
         )
 
     # ─── >daily / /daily ───
-    async def _daily(self, user_id: int) -> tuple[bool, int, int]:
-        return await asyncio.to_thread(
-            data.tentar_daily, user_id, DAILY_DIAMANTES, DAILY_AMETISTA, hoje_daily()
+    async def _daily(self, user_id: int) -> str | None:
+        """resgata o daily. devolve o que caiu, ou None se ja resgatou hoje."""
+        hoje = hoje_daily()
+        natal = hoje == NATAL.isoformat()
+        dima = DAILY_DIAMANTES + (NATAL_DIAMANTES if natal else 0)
+        amet = DAILY_AMETISTA + (NATAL_AMETISTA if natal else 0)
+        pacote = (NATAL_PRESENTES, "natal2026", "25/12/2026") if natal else ()
+        ok, _, _ = await asyncio.to_thread(data.tentar_daily, user_id, dima, amet, hoje, *pacote)
+        if not ok:
+            return None
+        texto = f"**{dima}** {visual.DIAMANTE} + **{amet}** {visual.AMETHYST}"
+        if not natal:
+            return texto + "!"
+        return (
+            f"{texto} + **{NATAL_PRESENTES}** 🎁 de natal! "
+            "🏅 conquista **Natal 2026** desbloqueada!"
         )
 
     @commands.command(name="daily")
     async def daily(self, ctx: commands.Context):
         """resgate diário: diamantes + ametista. 1x por dia."""
-        ok, dima, amet = await self._daily(ctx.author.id)
-        if not ok:
+        ganho = await self._daily(ctx.author.id)
+        if ganho is None:
             await ctx.send(
                 f"{visual.AXOLOTL} {ctx.author.mention} você já resgatou hoje! volta amanhã."
             )
             return
-        await ctx.send(
-            f"{visual.AXOLOTL} {ctx.author.mention} resgatou "
-            f"**{DAILY_DIAMANTES}** {visual.DIAMANTE} + **{DAILY_AMETISTA}** {visual.AMETHYST}!"
-        )
+        await ctx.send(f"{visual.AXOLOTL} {ctx.author.mention} resgatou {ganho}")
 
     @app_commands.command(name="daily", description="resgate diário: diamantes + ametista.")
     async def daily_slash(self, interaction: discord.Interaction):
-        ok, _, _ = await self._daily(interaction.user.id)
-        if not ok:
+        ganho = await self._daily(interaction.user.id)
+        if ganho is None:
             await interaction.response.send_message(
                 f"{visual.AXOLOTL} você já resgatou hoje! volta amanhã.",
                 ephemeral=True,
             )
             return
-        await interaction.response.send_message(
-            f"{visual.AXOLOTL} resgatado: **{DAILY_DIAMANTES}** {visual.DIAMANTE} + "
-            f"**{DAILY_AMETISTA}** {visual.AMETHYST}!"
-        )
+        await interaction.response.send_message(f"{visual.AXOLOTL} resgatado: {ganho}")
 
     # ─── >pay ───
     @commands.command(name="pay")
@@ -561,27 +609,32 @@ class Economia(commands.Cog, name="Economia"):
     # ─── >loja ───
     @commands.command(name="loja")
     async def loja(self, ctx: commands.Context):
-        """loja do lago por categoria: auras e caixas."""
+        """loja do lago: auras, presentes e caixas."""
         # leituras independentes, roda junto.
-        (dima, amet, aura), minhas = await asyncio.gather(
+        (dima, amet, aura), minhas, presentes = await asyncio.gather(
             asyncio.to_thread(data.buscar_saldo, ctx.author.id),
             asyncio.to_thread(data.auras_usuario, ctx.author.id),
+            asyncio.to_thread(data.buscar_presentes, ctx.author.id),
         )
-        secoes = _secoes_loja(dima, amet, aura, set(minhas), ">")
+        secoes = _secoes_loja(dima, amet, aura, set(minhas), presentes, ">")
         await ctx.send(embed=_embed_loja_capa(), view=LojaView(secoes))
 
     # ─── >buy ───
     @commands.command(name="buy")
     async def buy(self, ctx: commands.Context, item_id: str = None):
-        """compra uma aura com ametista. ex: `>buy brisa`."""
+        """compra aura ou troca presentes. ex: `>buy brisa`, `>buy noel`."""
         if item_id is None:
             await ctx.send(f"{visual.AXOLOTL} uso: `>buy <id>` — veja os ids com `>loja`.")
             return
         aura_id = item_id.lower()
+        if aura_id in PRESENTES_LOJA:
+            msg = await self._trocar_presentes(ctx.author.id, aura_id)
+            await ctx.send(f"{visual.AXOLOTL} {ctx.author.mention} {msg}")
+            return
         if aura_id not in AURAS:
             await ctx.send(
-                f"{visual.AXOLOTL} aura inválida! veja com `>loja`. opções: "
-                + ", ".join(f"`{k}`" for k in AURAS)
+                f"{visual.AXOLOTL} item inválido! veja com `>loja`. opções: "
+                + ", ".join(f"`{k}`" for k in [*AURAS, *PRESENTES_LOJA])
             )
             return
         preco = AURAS[aura_id]["preco"]
@@ -598,6 +651,22 @@ class Economia(commands.Cog, name="Economia"):
         await ctx.send(
             f"{visual.AXOLOTL} {ctx.author.mention} comprou e equipou **{AURAS[aura_id]['nome']}**!"
         )
+
+    async def _trocar_presentes(self, user_id: int, item_id: str) -> str:
+        """troca presentes pelo item e devolve a msg. vale pro `>` e pro `/`."""
+        info = PRESENTES_LOJA[item_id]
+        if not await asyncio.to_thread(data.gastar_presentes, user_id, info["preco"]):
+            return f"faltam presentes pra **{info['nome']}**! custa **{info['preco']}** 🎁."
+        if item_id == "ametista1":
+            await asyncio.to_thread(data.adicionar_ametista, user_id, 1)
+            premio = f"**1** {visual.AMETHYST}"
+        elif item_id == "dima50":
+            await asyncio.to_thread(data.adicionar_diamantes, user_id, 50)
+            premio = f"**50** {visual.DIAMANTE}"
+        else:
+            await asyncio.to_thread(data.adicionar_axolotl, user_id, item_id)
+            premio = f"**{info['nome']}** (lendário)"
+        return f"trocou **{info['preco']}** 🎁 por {premio}!"
 
     # ─── >equipar / >auras ───
     @commands.command(name="equipar", aliases=["aura"])
@@ -910,27 +979,32 @@ class Economia(commands.Cog, name="Economia"):
             )
 
     # ─── /loja ───
-    @app_commands.command(name="loja", description="loja do lago por categoria: auras e caixas.")
+    @app_commands.command(name="loja", description="loja do lago: auras, presentes e caixas.")
     async def loja_slash(self, interaction: discord.Interaction):
         """versão slash do >loja."""
         user_id = interaction.user.id
         # leituras independentes, roda junto.
-        (dima, amet, aura), minhas = await asyncio.gather(
+        (dima, amet, aura), minhas, presentes = await asyncio.gather(
             asyncio.to_thread(data.buscar_saldo, user_id),
             asyncio.to_thread(data.auras_usuario, user_id),
+            asyncio.to_thread(data.buscar_presentes, user_id),
         )
-        secoes = _secoes_loja(dima, amet, aura, set(minhas), "/")
+        secoes = _secoes_loja(dima, amet, aura, set(minhas), presentes, "/")
         await interaction.response.send_message(
             embed=_embed_loja_capa(), view=LojaView(secoes), ephemeral=True
         )
 
     # ─── /buy ───
-    @app_commands.command(name="buy", description="compra uma aura com ametista.")
-    @app_commands.describe(aura_id="qual aura comprar")
-    @app_commands.choices(aura_id=_ESCOLHAS_AURA)
+    @app_commands.command(name="buy", description="compra aura ou troca presentes.")
+    @app_commands.describe(aura_id="o que comprar")
+    @app_commands.choices(aura_id=_ESCOLHAS_BUY)
     async def buy_slash(self, interaction: discord.Interaction, aura_id: str):
         """versão slash do >buy."""
         user_id = interaction.user.id
+        if aura_id in PRESENTES_LOJA:
+            msg = await self._trocar_presentes(user_id, aura_id)
+            await interaction.response.send_message(f"{visual.AXOLOTL} {msg}")
+            return
         preco = AURAS[aura_id]["preco"]
         res, saldo = await asyncio.to_thread(data.comprar_aura, user_id, aura_id, preco)
         if res == "tem":
@@ -1125,7 +1199,7 @@ def _resumo_reset(snap: dict) -> str:
     return (
         f"nivel **{snap['nivel']}** · `{snap['xp']}` xp · "
         f"{visual.DIAMANTE} **{snap['dima']}** · {visual.AMETHYST} **{snap['amet']}** · "
-        f"streak **{snap['streak']}** · "
+        f"🎁 **{snap['presentes']}** · streak **{snap['streak']}** · "
         f"colecao **{len(snap['colecao'])}** · apostas **{snap['apostas']}**"
     )
 
@@ -1140,7 +1214,7 @@ async def _texto_reset(dono_id: int, alvo_id: int) -> tuple[str, ResetView | Non
     snap = await asyncio.to_thread(data.snapshot, alvo_id, hoje)
     vazio = (
         snap["xp"] == 0 and snap["nivel"] == 1 and snap["dima"] == 0
-        and snap["amet"] == 0 and not snap["colecao"]
+        and snap["amet"] == 0 and snap["presentes"] == 0 and not snap["colecao"]
         and snap["apostas"] == 0 and snap["streak"] == 0 and not snap["feitas"]
         and snap["steam"] is None and not snap["buffs"]
     )
@@ -1148,7 +1222,7 @@ async def _texto_reset(dono_id: int, alvo_id: int) -> tuple[str, ResetView | Non
         return f"{visual.AXOLOTL} <@{alvo_id}> ja ta zerado, nada pra resetar.", None
     return (
         f"🧨 resetar <@{alvo_id}>?\n{_resumo_reset(snap)}\n"
-        "apaga xp, grana, colecao, bet, streak, buffs, mines e vinculo deadlock. sem volta!",
+        "apaga xp, grana, colecao, presentes, bet, streak, buffs, mines e vinculo deadlock. sem volta!",
         ResetView(dono_id, alvo_id),
     )
 

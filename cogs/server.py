@@ -148,7 +148,7 @@ async def _montar_perfil(membro: discord.Member) -> tuple[discord.Embed, discord
     )
     embed.add_field(
         name="💎 economia",
-        value=f"{visual.DIAMANTE} {dima} · {visual.AMETHYST} {amet}"
+        value=f"{visual.DIAMANTE} {dima} · {visual.AMETHYST} {amet} · 🎁 {snap['presentes']}"
         + (f" · aura {aura}" if aura else "")
         + f"\ndaily: {daily}"
         + (f"\n⚡ {linha_buff}" if linha_buff else ""),

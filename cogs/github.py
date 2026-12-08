@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -156,6 +157,16 @@ async def _pushes_novos() -> list[tuple[dict, str | None]]:
     """push events ainda nao postados: [(evento, linha_workflow)]."""
     try:
         eventos, _ = await asyncio.to_thread(_get, f"/users/{USER}/events", {"per_page": 30})
+    except urllib.error.HTTPError as e:
+        if e.code >= 500:
+            # instabilidade do github (502/503/504): aviso curto, o proximo poll (5min) tenta de novo
+            log.warning("github: github instavel (http %d) ao buscar eventos de %s", e.code, USER)
+        else:
+            log.exception("github: falha ao buscar eventos de %s", USER)
+        return []
+    except (urllib.error.URLError, TimeoutError) as e:
+        log.warning("github: sem conexao com o github (%s)", type(e).__name__)
+        return []
     except Exception:
         log.exception("github: falha ao buscar eventos de %s", USER)
         return []

@@ -142,6 +142,11 @@ CREATE TABLE IF NOT EXISTS contadores (
     PRIMARY KEY (user_id, dia, chave)
 );
 
+CREATE TABLE IF NOT EXISTS presentes (
+    user_id   INTEGER PRIMARY KEY,
+    presentes INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS conquistas (
     user_id      INTEGER NOT NULL,
     conquista_id TEXT NOT NULL,
@@ -415,7 +420,15 @@ def transferir_diamantes(origem: int, destino: int, qtd: int) -> tuple[bool, int
         return True, s_origem - qtd, s_dest + qtd
 
 
-def tentar_daily(user_id: int, dima: int, amet: int, hoje: str) -> tuple[bool, int, int]:
+def tentar_daily(
+    user_id: int,
+    dima: int,
+    amet: int,
+    hoje: str,
+    presentes: int = 0,
+    conquista_id: str = "",
+    quando: str = "",
+) -> tuple[bool, int, int]:
     """tenta resgatar o daily. Retorna (ok, diamantes, ametista).
 
     `hoje` é YYYY-MM-DD em utc-3 (cogs.economia.hoje_daily). Se last_daily == hoje, nega.
@@ -437,6 +450,19 @@ def tentar_daily(user_id: int, dima: int, amet: int, hoje: str) -> tuple[bool, i
             "last_daily = excluded.last_daily",
             (user_id, d_total, a_total, hoje),
         )
+        # pacote de evento na mesma transacao: o daily cai inteiro ou nao cai.
+        if presentes:
+            conn.execute(
+                "INSERT INTO presentes (user_id, presentes) VALUES (?, ?) "
+                "ON CONFLICT(user_id) DO UPDATE SET presentes = presentes + excluded.presentes",
+                (user_id, presentes),
+            )
+        if conquista_id:
+            conn.execute(
+                "INSERT OR IGNORE INTO conquistas (user_id, conquista_id, quando) "
+                "VALUES (?, ?, ?)",
+                (user_id, conquista_id, quando),
+            )
         return True, d_total, a_total
 
 
@@ -862,6 +888,49 @@ def listar_destinos() -> list[tuple[str, int]]:
     return [(r["repo"], r["channel_id"]) for r in rows]
 
 
+# ─── presentes de natal ───
+def buscar_presentes(user_id: int) -> int:
+    with _conectar() as conn:
+        row = conn.execute(
+            "SELECT presentes FROM presentes WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return row["presentes"] if row else 0
+
+
+def ganhar_presentes(user_id: int, qtd: int) -> None:
+    with _lock, _conectar() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "INSERT INTO presentes (user_id, presentes) VALUES (?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET presentes = presentes + excluded.presentes",
+            (user_id, qtd),
+        )
+
+
+def gastar_presentes(user_id: int, qtd: int) -> bool:
+    """checa e tira numa operacao so: clique duplo nao gasta o que nao tem."""
+    if qtd <= 0:
+        return False
+    with _lock, _conectar() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "UPDATE presentes SET presentes = presentes - ? "
+            "WHERE user_id = ? AND presentes >= ?",
+            (qtd, user_id, qtd),
+        )
+        return cur.rowcount > 0
+
+
+def top_presentes(limite: int = 5) -> list[tuple[int, int]]:
+    with _conectar() as conn:
+        rows = conn.execute(
+            "SELECT user_id, presentes FROM presentes "
+            "WHERE presentes > 0 ORDER BY presentes DESC LIMIT ?",
+            (limite,),
+        ).fetchall()
+    return [(r["user_id"], r["presentes"]) for r in rows]
+
+
 # ─── conquistas ───
 def dar_conquista(user_id: int, conquista_id: str, quando: str = "") -> bool:
     """marca a conquista. True se desbloqueou agora (primeira vez)."""
@@ -1096,6 +1165,7 @@ def reset_usuario(user_id: int) -> int:
         ("buffs", "user_id"),
         ("mines_jogos", "user_id"),
         ("doces", "user_id"),
+        ("presentes", "user_id"),
         ("conquistas", "user_id"),
         ("diaria_feita", "user_id"),
         ("streak", "user_id"),
@@ -1145,7 +1215,7 @@ def snapshot(user_id: int, hoje: str) -> dict:
     """tudo que o >player precisa, numa leitura so.
 
     retorna {xp, nivel, dima, amet, aura, colecao, apostas, vitorias,
-    daily, feitas, streak, ptp, steam}. colecao: [(axolotl_id, qtd)].
+    daily, feitas, streak, ptp, steam, presentes}. colecao: [(axolotl_id, qtd)].
     """
     with _conectar() as conn:
         r = conn.execute(
@@ -1175,6 +1245,11 @@ def snapshot(user_id: int, hoje: str) -> dict:
             "SELECT apostas, vitorias FROM bet_stats WHERE user_id = ?", (user_id,)
         ).fetchone()
         apostas, vitorias = (r["apostas"], r["vitorias"]) if r else (0, 0)
+
+        r = conn.execute(
+            "SELECT presentes FROM presentes WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        presentes = r["presentes"] if r else 0
 
         feitas = [
             x["quest_id"]
@@ -1241,6 +1316,7 @@ def snapshot(user_id: int, hoje: str) -> dict:
         "steam": steam,
         "buffs": buffs,
         "pos": pos,
+        "presentes": presentes,
     }
 
 

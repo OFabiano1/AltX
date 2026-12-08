@@ -18,7 +18,7 @@ load_dotenv()
 # ─── versao ───
 
 # sobe a cada entrega, igual o commit (`3.0.x - o que mudou`).
-VERSAO = "3.0.6"
+VERSAO = "3.0.7"
 
 TOKEN = os.getenv("TOKEN")
 GUILD_ID = os.getenv("GUILD_ID")
@@ -40,14 +40,18 @@ COGS = (
     "cogs.minecraft",
     "cogs.bet",
     "cogs.backup",
+    "cogs.lab",
+    "cogs.natal",
 )
 
 # so liga o minimo: sem `guild_messages` o `>` nem chega,
 # sem `message_content` chega sem texto. `members` e o texto
 # sao privilegiados, tem que ligar no developer portal.
+# `moderation` (nao e privilegiado) e o que traz ban/kick/castigo pro lab.
 intents = discord.Intents(
     guilds=True,
     members=True,
+    moderation=True,
     message_content=True,
     guild_messages=True,
     dm_messages=True,
@@ -244,6 +248,7 @@ ORDEM_AJUDA = (
     "Axolotl Bet",
     "tickets",
     "Mudae",
+    "Natal",
     "osu!",
     "Minecraft",
     "Backup",
@@ -275,6 +280,7 @@ CATEGORIA_EMOJIS = {
     "Axolotl Bet": "🎰",
     "Tickets": "🎟️",
     "Mudae": "🃏",
+    "Natal": "🎄",
     "osu!": "🎵",
     "Minecraft": "⛏️",
     "Backup": "💾",
@@ -367,7 +373,14 @@ def _embed_ajuda(secoes: list[tuple[str, list[str]]]) -> discord.Embed:
         color=visual.PRIMARY,
     )
     for titulo, linhas in secoes:
-        embed.add_field(name=titulo, value="\n".join(linhas), inline=False)
+        # field aguenta 1024: secao grande continua no field de baixo.
+        blocos = [""]
+        for linha in linhas:
+            if blocos[-1] and len(blocos[-1]) + len(linha) + 1 > 1024:
+                blocos.append("")
+            blocos[-1] += ("\n" if blocos[-1] else "") + linha
+        for i, bloco in enumerate(blocos):
+            embed.add_field(name=titulo if i == 0 else "\u200b", value=bloco, inline=False)
     if AJUDA_BANNER_URL:
         embed.set_image(url=AJUDA_BANNER_URL)
     embed.set_footer(text=visual.FOOTER)
