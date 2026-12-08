@@ -18,7 +18,7 @@ load_dotenv()
 # ─── versao ───
 
 # sobe a cada entrega, igual o commit (`3.0.x - o que mudou`).
-VERSAO = "3.0.7"
+VERSAO = "3.0.8"
 
 TOKEN = os.getenv("TOKEN")
 GUILD_ID = os.getenv("GUILD_ID")
@@ -42,6 +42,7 @@ COGS = (
     "cogs.backup",
     "cogs.lab",
     "cogs.natal",
+    "cogs.updates",
 )
 
 # so liga o minimo: sem `guild_messages` o `>` nem chega,

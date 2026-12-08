@@ -30,6 +30,16 @@ sozinho, sem comando: digest das diárias às 00:00, backup do banco às 04:00 (
 commit da branch principal dos repos no chat e status rotativo, com deadlock sempre na roda.
 até 25/12/2026: countdown de natal às 00:00 (chat + status da call) e 1 a 3 presentes por mensagem (1x por minuto).
 
+## updates do dia
+
+todo dia às 20:00 o alt posta no chat de updates o que entrou nas últimas 24h nos repos
+públicos do `OFabiano1` e da `Axolotl-BR`. só entra versão (`1.2.3 - o que mudou`) e
+`feat:`, até 3 por projeto; commit que fala de senha, token ou segurança fica de fora. dia
+sem novidade, não posta.
+
+pra escrever à mão: cria `updates/AAAA-MM-DD-assunto.md` (até 2000 caracteres) e sobe pra
+`main`. às 20:00 ele sai no lugar do resumo automático. só o cargo `@updates` é marcado.
+
 ## rodar
 
 ```bash
