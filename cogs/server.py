@@ -108,16 +108,21 @@ class Servidor(commands.Cog, name="Servidor"):
         )
         await interaction.followup.send(embed=embed, file=arquivo)
 
-BARRA_CHEIA = "█"
-BARRA_VAZIA = "░"
-BARRA_CELULAS = 10
-
 # utc-3 fixo, mesmo do resto do bot.
 TZ = datetime.timezone(datetime.timedelta(hours=-3))
 
 
+async def _avatar_png(membro: discord.abc.User) -> bytes | None:
+    """avatar em png 256. sem rede, o card sai so com o aro."""
+    try:
+        return await membro.display_avatar.replace(size=256, format="png").read()
+    except Exception:
+        log.warning("player: avatar nao baixou", exc_info=True)
+        return None
+
+
 async def _montar_perfil(membro: discord.Member) -> tuple[discord.Embed, discord.File | None]:
-    """player: xp + economia + card. sem deadlock, colecao e jogos."""
+    """player: o card mostra nivel, xp e numeros; o embed so o que o card nao tem."""
     from cogs.economia import AXOLOTLS
 
     hoje = datetime.datetime.now(TZ).date().isoformat()
@@ -125,46 +130,42 @@ async def _montar_perfil(membro: discord.Member) -> tuple[discord.Embed, discord
     snap = await asyncio.to_thread(data.snapshot, membro.id, hoje)
     xp, nivel = snap["xp"], snap["nivel"]
     dima, amet, aura = snap["dima"], snap["amet"], snap["aura"]
-    colecao = snap["colecao"]
-    ultimo_daily = snap["daily"]
-    feitas = snap["feitas"]
-    sdias = snap["streak"]
     xp_prox = data.xp_para_proximo(nivel)
-    celulas = int((xp / xp_prox) * BARRA_CELULAS)
-    progresso = BARRA_CHEIA * celulas + BARRA_VAZIA * (BARRA_CELULAS - celulas)
 
-    embed = discord.Embed(
-        title=f"👤 player {membro.display_name}",
-        description=f"nível **{nivel}** · `{xp}/{xp_prox}`\n`{progresso}`",
-        color=visual.PRIMARY,
-    )
-
-    daily = "já resgatado" if ultimo_daily == hoje else "disponível!"
+    linhas = [
+        "daily **já resgatado**" if snap["daily"] == hoje else "daily **disponível** · `>daily`"
+    ]
     nomes_buff = {"xp2": "2x xp", "dima2": "2x dima"}
-    linha_buff = " · ".join(
-        f"**{nomes_buff.get(t, t)}** ({s // 60}min)" if s >= 60 else f"**{nomes_buff.get(t, t)}** ({s}s)"
+    buffs = [
+        f"**{nomes_buff.get(t, t)}** {s // 60}min" if s >= 60 else f"**{nomes_buff.get(t, t)}** {s}s"
         for t, s in snap["buffs"].items()
         if s > 0
-    )
-    embed.add_field(
-        name="💎 economia",
-        value=f"{visual.DIAMANTE} {dima} · {visual.AMETHYST} {amet} · 🎁 {snap['presentes']}"
-        + (f" · aura {aura}" if aura else "")
-        + f"\ndaily: {daily}"
-        + (f"\n⚡ {linha_buff}" if linha_buff else ""),
-        inline=False,
-    )
+    ]
+    if buffs:
+        linhas.append("buff ativo: " + " · ".join(buffs))
+    extras = []
+    if snap["presentes"]:
+        extras.append(f"**{snap['presentes']}** presentes")
+    if aura:
+        extras.append(f"aura **{aura}**")
+    if extras:
+        linhas.append(" · ".join(extras))
 
     # servidor: so faz sentido dentro do servidor.
     if isinstance(membro, discord.Member) and membro.joined_at is not None:
-        entrou = membro.joined_at.strftime("%d/%m/%Y")
+        linha = f"no servidor desde **{membro.joined_at.strftime('%d/%m/%Y')}**"
         cargos = [c for c in membro.roles if not c.is_default()]
-        linha = f"aqui desde **{entrou}**"
         if cargos:
-            linha += f" · cargo top **{max(cargos, key=lambda c: c.position).name}**"
-        embed.add_field(name="🖥️ servidor", value=linha, inline=False)
+            linha += f" · {max(cargos, key=lambda c: c.position).mention}"
+        linhas.append(linha)
 
-    # card com imagem. se falhar, o texto segue sozinho.
+    embed = discord.Embed(
+        title=f"player {membro.display_name}",
+        description="\n".join(linhas),
+        color=visual.PRIMARY,
+    )
+
+    # card com imagem. se falhar, o texto segue sozinho com o basico.
     arquivo = None
     try:
         png = await asyncio.wait_for(
@@ -176,10 +177,12 @@ async def _montar_perfil(membro: discord.Member) -> tuple[discord.Embed, discord
                 xp_prox,
                 dima,
                 amet,
-                sdias,
-                len(feitas),
-                len(colecao),
+                snap["streak"],
+                len(snap["feitas"]),
+                len(snap["colecao"]),
                 len(AXOLOTLS),
+                membro.display_name,
+                await _avatar_png(membro),
             ),
             timeout=15,
         )
@@ -187,8 +190,14 @@ async def _montar_perfil(membro: discord.Member) -> tuple[discord.Embed, discord
         embed.set_image(url="attachment://player.png")
     except Exception:
         log.exception("player: card falhou, vai so texto")
+        embed.insert_field_at(
+            0,
+            name="nível",
+            value=f"**{nivel}** · `{xp}/{xp_prox}` xp · {visual.DIAMANTE} {dima} · {visual.AMETHYST} {amet}",
+            inline=False,
+        )
+        embed.set_thumbnail(url=membro.display_avatar.url)
 
-    embed.set_thumbnail(url=membro.display_avatar.url)
     embed.set_footer(text=visual.FOOTER)
     return embed, arquivo
 

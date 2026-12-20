@@ -30,7 +30,9 @@ CIANO = (34, 211, 238)
 ROXO = (192, 132, 252)
 
 LARGURA = 1000
+ALTURA = 440
 MARGEM = 40
+AVATAR = 168
 
 
 def _seguro(texto: str) -> str:
@@ -40,6 +42,15 @@ def _seguro(texto: str) -> str:
         .encode("ascii", "ignore")
         .decode("ascii")
     )
+
+
+def _cortar(desenho: ImageDraw.ImageDraw, texto: str, fonte, largura: float) -> str:
+    """corta com ... ate caber."""
+    if desenho.textlength(texto, font=fonte) <= largura:
+        return texto
+    while texto and desenho.textlength(texto + "...", font=fonte) > largura:
+        texto = texto[:-1]
+    return texto + "..."
 
 
 # ─── icones desenhados ───
@@ -57,6 +68,23 @@ def _coracao(desenho: ImageDraw.ImageDraw, x: int, y: int, r: int, cor: tuple) -
     desenho.polygon([(x - r, y), (x + r, y), (x, y + r)], fill=cor)
 
 
+def _avatar(img: Image.Image, bruto: bytes | None, x: int, y: int) -> None:
+    """avatar redondo com aro violeta. sem avatar, so o aro vazio."""
+    desenho = ImageDraw.Draw(img)
+    desenho.ellipse([x - 6, y - 6, x + AVATAR + 6, y + AVATAR + 6], fill=VIOLETA)
+    desenho.ellipse([x, y, x + AVATAR, y + AVATAR], fill=SUPERFICIE)
+    if not bruto:
+        return
+    try:
+        foto = Image.open(BytesIO(bruto)).convert("RGB").resize((AVATAR, AVATAR))
+    except Exception:
+        return  # avatar ruim nao derruba o card
+    # mascara em 4x pra borda nao serrilhar.
+    mascara = Image.new("L", (AVATAR * 4, AVATAR * 4), 0)
+    ImageDraw.Draw(mascara).ellipse([0, 0, AVATAR * 4, AVATAR * 4], fill=255)
+    img.paste(foto, (x, y), mascara.resize((AVATAR, AVATAR), Image.LANCZOS))
+
+
 def render_player(
     nivel: int,
     pos: int | None,
@@ -68,91 +96,81 @@ def render_player(
     feitas_hoje: int,
     especies: int,
     total_especies: int,
+    nome: str = "",
+    avatar: bytes | None = None,
 ) -> bytes:
-    """card do player: nivel, xp, moedas e grade streak/diarias/especies/rank."""
+    """card do player: avatar, nome, nivel, xp e a linha de stats."""
     try:
-        altura = 580
-        img = Image.new("RGB", (LARGURA, altura), BASE)
+        img = Image.new("RGB", (LARGURA, ALTURA), BASE)
         desenho = ImageDraw.Draw(img)
 
         # fundo em degrade: base em cima, violeta soturno embaixo.
-        for y in range(altura):
-            t = y / max(1, altura - 1)
+        for y in range(ALTURA):
+            t = y / (ALTURA - 1)
             desenho.line(
                 [(0, y), (LARGURA, y)],
                 fill=tuple(int(BASE[i] + (FUNDO_BAIXO[i] - BASE[i]) * t) for i in range(3)),
             )
-        desenho.rounded_rectangle(
-            [4, 4, LARGURA - 4, altura - 4], 28, outline=BORDA, width=2
-        )
+        desenho.rounded_rectangle([2, 2, LARGURA - 3, ALTURA - 3], 28, outline=BORDA, width=2)
 
-        f_titulo = ImageFont.load_default(size=44)
-        f_num = ImageFont.load_default(size=38)
-        f_rotulo = ImageFont.load_default(size=24)
-        f_linha = ImageFont.load_default(size=28)
-        f_rodape = ImageFont.load_default(size=20)
+        f_nome = ImageFont.load_default(size=46)
+        f_nivel = ImageFont.load_default(size=28)
+        f_linha = ImageFont.load_default(size=22)
+        f_rotulo = ImageFont.load_default(size=18)
+        f_num = ImageFont.load_default(size=34)
 
-        y = MARGEM
-        nivel_txt = f"NIVEL {nivel}"
+        # ─── topo: avatar + nome + nivel + xp ───
+        _avatar(img, avatar, MARGEM, MARGEM)
+        tx = MARGEM + AVATAR + 36
+        largura_txt = LARGURA - MARGEM - tx
+
+        nome_txt = _cortar(desenho, _seguro(nome) or "player", f_nome, largura_txt)
+        desenho.text((tx, MARGEM + 6), nome_txt, font=f_nome, fill=TEXTO)
+
+        desenho.text((tx, MARGEM + 66), f"NIVEL {nivel}", font=f_nivel, fill=VIOLETA_CLARO)
         if pos:
-            nivel_txt += f"  -  #{pos}"
-        desenho.text((MARGEM, y), nivel_txt, font=f_titulo, fill=VIOLETA_CLARO)
-        y += 62
+            rank = f"#{pos} no rank"
+            comp = desenho.textlength(rank, font=f_nivel)
+            desenho.text((LARGURA - MARGEM - comp, MARGEM + 66), rank, font=f_nivel, fill=TEXTO_APAGADO)
 
-        # barra de xp com %.
         fracao = max(0.0, min(1.0, xp / max(1, xp_prox)))
-        desenho.rounded_rectangle([MARGEM, y, LARGURA - MARGEM, y + 26], 13, fill=BORDA)
-        cheio = int((LARGURA - MARGEM * 2) * fracao)
-        if cheio > 0:
-            desenho.rounded_rectangle([MARGEM, y, MARGEM + cheio, y + 26], 13, fill=VIOLETA)
-        y += 34
+        by = MARGEM + 112
+        desenho.rounded_rectangle([tx, by, LARGURA - MARGEM, by + 18], 9, fill=BORDA)
+        cheio = int(largura_txt * fracao)
+        if cheio >= 18:  # menor que a altura vira bolinha torta
+            desenho.rounded_rectangle([tx, by, tx + cheio, by + 18], 9, fill=VIOLETA)
         desenho.text(
-            (MARGEM, y),
+            (tx, by + 28),
             f"{xp}/{xp_prox} xp  -  {int(fracao * 100)}%",
             font=f_linha,
             fill=TEXTO_APAGADO,
         )
-        y += 48
 
-        # moedas: icone + numero.
-        x = MARGEM
-        f_moeda = ImageFont.load_default(size=32)
-        for desenha, cor, valor in (
-            (_losango, CIANO, dima),
-            (_coracao, ROXO, amet),
-        ):
-            desenha(desenho, x + 14, y + 16, 14, cor)
-            x += 36
-            texto = str(valor)
-            desenho.text((x, y), texto, font=f_moeda, fill=TEXTO)
-            x += desenho.textlength(texto, font=f_moeda) + 44
-        y += 58
-
-        # grade 2x2.
-        cel_w = (LARGURA - MARGEM * 2 - 24) // 2
-        cel_h = 92
+        # ─── linha de stats: 5 celulas ───
         celulas = [
-            ("streak", f"{streak} dias"),
-            ("diarias hoje", f"{feitas_hoje}/3"),
-            ("especies", f"{especies}/{total_especies}"),
-            ("rank", f"#{pos}" if pos else "-"),
+            ("diamantes", str(dima), _losango, CIANO),
+            ("ametistas", str(amet), _coracao, ROXO),
+            ("streak", f"{streak}d", None, None),
+            ("diarias", f"{feitas_hoje}/3", None, None),
+            ("especies", f"{especies}/{total_especies}", None, None),
         ]
-        for i, (rotulo, valor) in enumerate(celulas):
-            gx = MARGEM + (i % 2) * (cel_w + 24)
-            gy = y + (i // 2) * (cel_h + 16)
-            desenho.rounded_rectangle([gx, gy, gx + cel_w, gy + cel_h], 18, fill=SUPERFICIE)
-            desenho.rounded_rectangle([gx, gy, gx + cel_w, gy + cel_h], 18, outline=BORDA, width=1)
-            desenho.text((gx + 20, gy + 10), rotulo.upper(), font=f_rotulo, fill=TEXTO_APAGADO)
-            desenho.text((gx + 20, gy + 36), valor, font=f_num, fill=TEXTO)
+        gap = 14
+        cel_w = (LARGURA - MARGEM * 2 - gap * (len(celulas) - 1)) // len(celulas)
+        cel_h = 110
+        gy = ALTURA - MARGEM - cel_h
+        for i, (rotulo, valor, icone, cor) in enumerate(celulas):
+            gx = MARGEM + i * (cel_w + gap)
+            desenho.rounded_rectangle(
+                [gx, gy, gx + cel_w, gy + cel_h], 16, fill=SUPERFICIE, outline=BORDA, width=1
+            )
+            desenho.text((gx + 18, gy + 16), rotulo.upper(), font=f_rotulo, fill=TEXTO_APAGADO)
+            vx = gx + 18
+            if icone:
+                icone(desenho, vx + 11, gy + 70, 11, cor)
+                vx += 32
+            valor = _cortar(desenho, valor, f_num, gx + cel_w - 12 - vx)
+            desenho.text((vx, gy + 52), valor, font=f_num, fill=TEXTO)
 
-        rodape = "Player to Player - Axolotl BR"
-        comp = desenho.textlength(rodape, font=f_rodape)
-        desenho.text(
-            (LARGURA - MARGEM - comp, altura - 40),
-            rodape,
-            font=f_rodape,
-            fill=TEXTO_APAGADO,
-        )
         saida = BytesIO()
         img.save(saida, format="PNG")
         return saida.getvalue()
