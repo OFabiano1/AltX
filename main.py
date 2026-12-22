@@ -18,7 +18,7 @@ load_dotenv()
 # ─── versao ───
 
 # sobe a cada entrega, igual o commit (`3.0.x - o que mudou`).
-VERSAO = "3.0.9"
+VERSAO = "3.1.0"
 
 TOKEN = os.getenv("TOKEN")
 GUILD_ID = os.getenv("GUILD_ID")
@@ -34,6 +34,7 @@ COGS = (
     "cogs.deadlock",
     "cogs.voz",
     "cogs.server",
+    "cogs.hub",
     "cogs.github",
     "cogs.daily",
     "cogs.osu",
@@ -260,6 +261,7 @@ ORDEM_AJUDA = (
 FUSAO_CATEGORIAS = {
     "GitHub": "Servidor",
     "Diárias": "Servidor",
+    "Hub": "Servidor",
 }
 
 # banner da ajuda. padrao embutido, mas link de cdn expira:

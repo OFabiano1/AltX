@@ -24,7 +24,7 @@ um gêmeo `/` com o mesmo nome (aliases só no `>`). `>ajuda` mostra tudo por ca
 | voz | `>call` · `>sair` · `>oi` (toca o oi de quem entra na call) |
 | tickets | painel com denúncia, bug e outra · `>fecharticket` · `>addticket` |
 
-admin: `>setxp` `>dar` `>halvdima` `>resetuser` `>backup` `>setupticket` `>github` `>restart`.
+admin: `>setxp` `>dar` `>halvdima` `>resetuser` `>backup` `>setupticket` `>setuphub` (painel do canal de início: regras, smp, ip e links) `>github` `>restart`.
 
 sozinho, sem comando: digest das diárias às 00:00, backup do banco às 04:00 (guarda 7),
 commit da branch principal dos repos no chat e status rotativo, com deadlock sempre na roda.
