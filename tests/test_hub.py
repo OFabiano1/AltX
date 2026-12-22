@@ -9,54 +9,84 @@ from discord.ext import commands
 from cogs import hub
 
 
-def _clicar(nome):
+def _painel():
     async def t():
-        interaction = MagicMock()
-        interaction.response.send_message = AsyncMock()
-        await getattr(hub.HubView(), nome).callback(interaction)
-        return interaction.response.send_message.await_args.kwargs
+        view = hub.HubView()
+        assert view.is_persistent()
+        return view, view.to_components()
 
     return asyncio.run(t())
 
 
-def test_botoes_sobrevivem_ao_restart():
-    async def t():
-        view = hub.HubView()
-        assert view.is_persistent()
-        assert [b.label for b in view.children] == ["regras", "axolotl smp", "ip", "links"]
-
-    asyncio.run(t())
-
-
-def test_todo_botao_responde_so_pra_quem_clicou():
-    for nome in ("regras", "smp", "ip", "links"):
-        r = _clicar(nome)
-        assert r["ephemeral"] is True
-        assert r["embed"].description
+def test_painel_sobrevive_ao_restart_e_tem_tudo():
+    _view, componentes = _painel()
+    texto = str(componentes)
+    for parte in ("hub:regras", "hub:smp", "hub:ip", hub.SITE_URL, hub.CONVITE_URL):
+        assert parte in texto
 
 
 def test_regras_cabem_no_embed():
     texto = hub._embed_regras().description
     assert len(hub.REGRAS) == 13
     assert len(texto) <= 4096
-    assert "**13. " in texto
+    assert "### 13. " in texto
 
 
-def test_ip_so_aparece_quando_configurado(monkeypatch):
-    monkeypatch.setattr(hub, "SMP_IP", [])
-    assert "ainda não abriu" in hub._embed_ip().description
+def test_smp_mostra_ip_e_status_real(monkeypatch):
     monkeypatch.setattr(hub, "SMP_IP", ["a.exemplo", "b.exemplo"])
-    assert "```a.exemplo```\n```b.exemplo```" in hub._embed_ip().description
-    assert "Tá aberto" in hub._embed_smp().description
+    respostas = {"a.exemplo": {"online": False}, "b.exemplo": {"online": True, "players": {"online": 3}}}
+    monkeypatch.setattr(hub.minecraft, "_get_json", lambda url: respostas[url.rsplit("/", 1)[1]])
+    assert "3 jogando" in hub._status_smp()
+    respostas["b.exemplo"] = {"online": False}
+    assert "Offline" in hub._status_smp()
+
+    # api fora: nao inventa status.
+    def caiu(_url):
+        raise hub.minecraft.MinecraftAPIError("timeout")
+
+    monkeypatch.setattr(hub.minecraft, "_get_json", caiu)
+    assert hub._status_smp() == ""
+    assert "```a.exemplo```\n```b.exemplo```" in hub._embed_smp("").description
 
 
-def test_publica_no_canal_ou_avisa():
-    canal = MagicMock(mention="#inicio", send=AsyncMock())
-    guild = MagicMock()
+def test_cliques_respondem_so_pra_quem_clicou(monkeypatch):
+    monkeypatch.setattr(hub, "_status_smp", lambda: "")
+
+    async def t():
+        view = hub.HubView()
+        for acao in (view.regras, view.smp, view.ip):
+            i = MagicMock()
+            i.response.send_message = AsyncMock()
+            i.response.defer = AsyncMock()
+            i.followup.send = AsyncMock()
+            await acao(i)
+            envio = i.response.send_message.await_args or i.followup.send.await_args
+            assert envio.kwargs["ephemeral"] is True
+
+    asyncio.run(t())
+
+
+def _msg(autor, custom_id):
+    parte = MagicMock()
+    parte.to_dict.return_value = {"custom_id": custom_id}
+    return MagicMock(author=MagicMock(id=autor), components=[parte], delete=AsyncMock())
+
+
+def test_publica_e_troca_so_o_hub_velho_do_bot():
+    velho, outra, alheia = _msg(1, "hub:regras"), _msg(1, "ajuda:tudo"), _msg(2, "hub:regras")
+
+    async def historico(**_kw):
+        for m in (velho, outra, alheia):
+            yield m
+
+    canal = MagicMock(mention="#inicio", send=AsyncMock(), history=historico)
+    guild = MagicMock(me=MagicMock(id=1))
     guild.get_channel.return_value = canal
     assert "enviado" in asyncio.run(hub._publicar(guild))
-    guild.get_channel.assert_called_with(hub.HUB_CHANNEL_ID)
     assert isinstance(canal.send.await_args.kwargs["view"], hub.HubView)
+    velho.delete.assert_awaited_once()
+    outra.delete.assert_not_awaited()
+    alheia.delete.assert_not_awaited()
 
     guild.get_channel.return_value = None
     assert "não encontrado" in asyncio.run(hub._publicar(guild))

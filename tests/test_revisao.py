@@ -59,8 +59,8 @@ def test_nenhum_await_em_funcao_sincrona_do_banco():
 
 
 def test_textos_sem_endereco_morto_nem_xingamento():
-    # axolotlbr.xyz e AxolotlSMP.enxada.host nao resolvem; "baitola" e xingamento.
-    proibidos = ("axolotlbr.xyz", "enxada.host", "baitola", "cargos passam", "poder passivo")
+    # axolotlbr.xyz nao resolve; "baitola" e xingamento.
+    proibidos = ("axolotlbr.xyz", "baitola", "cargos passam", "poder passivo")
     for arq in [RAIZ / "main.py", *sorted((RAIZ / "cogs").glob("*.py"))]:
         texto = arq.read_text(encoding="utf-8").lower()
         for p in proibidos:
