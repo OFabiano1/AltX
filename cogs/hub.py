@@ -13,6 +13,8 @@ import data
 import visual
 from cogs import minecraft
 from cogs.server import SITE_URL
+from cogs.tickets import TICKET_CHANNEL_ID
+from cogs.updates import CANAL_ID as UPDATES_CHANNEL_ID
 
 # ─── configure aqui ou no .env ───
 HUB_CHANNEL_ID = data.env_int("HUB_CHANNEL_ID", 994118850427760710)
@@ -22,15 +24,11 @@ SMP_IP = [ip.strip() for ip in (os.getenv("SMP_IP") or _SMP_IP).split(",") if ip
 # diz se o servidor ta de pe de verdade, na hora do clique.
 STATUS_API = "https://api.mcsrvstat.us/3/"
 
-# mora no site, entao nao expira igual link do cdn do discord.
-BANNER_URL = f"{SITE_URL}/og-v2.png"
-SMP_PNG = Path(__file__).parent.parent / "assets" / "axolotlsmp.png"
+# arte montada com as pecas da marca (ascii, letreiros e axolote). vai anexada,
+# entao nao expira igual link do cdn do discord.
+ARTE = Path(__file__).parent.parent / "assets"
+ARTE_INICIO, ARTE_SMP = "hub-inicio.png", "hub-smp.png"
 CONVITE_URL = "https://discord.gg/8WtmZTySdB"
-
-LINKS = (
-    f"{CONVITE_URL} - {SITE_URL}/\n"
-    f"[Wiki]({SITE_URL}/wiki/) · [Redes]({SITE_URL}/redes/) · [GitHub](https://github.com/Axolotl-BR)"
-)
 
 # ─── regras ───
 
@@ -102,18 +100,50 @@ REGRAS = (
     )),
 )
 
+REGRAS_POR_PAGINA = 5
+
 
 # ─── respostas ───
 
 
-def _embed_regras() -> discord.Embed:
-    blocos = [
-        f"### {i}. {titulo}\n" + "\n".join(f"- {item}" for item in itens)
-        for i, (titulo, itens) in enumerate(REGRAS, 1)
-    ]
-    return discord.Embed(
-        description="# — 📜 Regras\n" + "\n".join(blocos), color=visual.PRIMARY
-    )
+class RegrasView(discord.ui.LayoutView):
+    """regras em paginas curtas. custom_id fixo: a aba funciona ate depois do restart."""
+
+    def __init__(self, pagina: int = 0):
+        super().__init__(timeout=None)
+        inicio = pagina * REGRAS_POR_PAGINA
+        blocos = [
+            f"### {i}. {titulo}\n" + "\n".join(f"- {item}" for item in itens)
+            for i, (titulo, itens) in enumerate(
+                REGRAS[inicio:inicio + REGRAS_POR_PAGINA], inicio + 1
+            )
+        ]
+        abas = discord.ui.ActionRow()
+        for p, comeco in enumerate(range(0, len(REGRAS), REGRAS_POR_PAGINA)):
+            abas.add_item(self._aba(p, comeco, atual=p == pagina))
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("## — 📜 Regras"),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay("\n".join(blocos)),
+            discord.ui.Separator(),
+            abas,
+            accent_colour=visual.PRIMARY,
+        ))
+
+    @staticmethod
+    def _aba(pagina: int, comeco: int, atual: bool) -> discord.ui.Button:
+        fim = min(comeco + REGRAS_POR_PAGINA, len(REGRAS))
+        botao = discord.ui.Button(
+            label=f"{comeco + 1} a {fim}",
+            custom_id=f"hub:regras:{pagina}",
+            style=discord.ButtonStyle.primary if atual else discord.ButtonStyle.secondary,
+        )
+
+        async def abrir(interaction: discord.Interaction):
+            await interaction.response.edit_message(view=RegrasView(pagina))
+
+        botao.callback = abrir
+        return botao
 
 
 def _status_smp() -> str:
@@ -158,36 +188,49 @@ class HubView(discord.ui.LayoutView):
         super().__init__(timeout=None)
         texto, linha = discord.ui.TextDisplay, discord.ui.Separator
         self.add_item(discord.ui.Container(
-            discord.ui.MediaGallery(discord.MediaGalleryItem(BANNER_URL)),
+            self._arte(ARTE_INICIO, "axolote de pixel olhando por cima do letreiro Axolotl BR"),
             texto(
                 "## — Bem-vindo(a) ao Axolotl BR*\n"
-                "- Axolotl BR ✦ Sua comunidade na internet. de player para player*"
-            ),
-            linha(spacing=discord.SeparatorSpacing.large),
-            self._secao(
-                "### 📜 Regras\nLê antes de sair falando. Vale no chat, na call e na DM.",
-                "Ler regras", "hub:regras", self.regras, discord.ButtonStyle.primary,
+                "- Axolotl BR ✦ Sua comunidade na internet. de player para player*\n"
+                f"- Novidades em <#{UPDATES_CHANNEL_ID}>, ajuda em <#{TICKET_CHANNEL_ID}>"
             ),
             linha(),
             self._secao(
-                "### 💎 Axolotl SMP\n**1.21.11x até a mais recente** · **Pirata & Original**",
+                "## — 📜 Regras\n- Valem no chat, na call e na DM",
+                "Ler regras", "hub:regras", self.regras,
+            ),
+            self._arte(ARTE_SMP, "letreiro Axolotl SMP"),
+            self._secao(
+                "Versão: **1.21.11x até a mais recente**\n"
+                "Compatibilidade: **Pirata & Original**",
                 "Pegar IP", "hub:smp", self.smp,
             ),
-            discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{SMP_PNG.name}")),
-            linha(spacing=discord.SeparatorSpacing.large),
-            texto(f"### 🔗 Links\n{LINKS}"),
+            linha(),
+            texto(
+                "## — 🔗 Links\n"
+                f"- {CONVITE_URL}\n"
+                f"- {SITE_URL}\n"
+                f"- [Wiki]({SITE_URL}/wiki/) ✦ [Redes]({SITE_URL}/redes/) ✦ "
+                "[GitHub](https://github.com/Axolotl-BR)"
+            ),
             texto("-# 🔌 Powered by Axolotl BR © 2020 - 2026 by Fabi Todos os direitos reservados"),
             accent_colour=visual.PRIMARY,
         ))
 
     @staticmethod
-    def _secao(conteudo, label, custom_id, acao, style=discord.ButtonStyle.secondary):
-        botao = discord.ui.Button(label=label, custom_id=custom_id, style=style)
+    def _arte(nome: str, descricao: str) -> discord.ui.MediaGallery:
+        return discord.ui.MediaGallery(
+            discord.MediaGalleryItem(f"attachment://{nome}", description=descricao)
+        )
+
+    @staticmethod
+    def _secao(conteudo, label, custom_id, acao):
+        botao = discord.ui.Button(label=label, custom_id=custom_id)
         botao.callback = acao
         return discord.ui.Section(conteudo, accessory=botao)
 
     async def regras(self, interaction: discord.Interaction):
-        await interaction.response.send_message(embed=_embed_regras(), ephemeral=True)
+        await interaction.response.send_message(view=RegrasView(), ephemeral=True)
 
     async def smp(self, interaction: discord.Interaction):
         # a checagem do servidor pode passar dos 3s do discord: confirma antes.
@@ -204,7 +247,9 @@ async def _publicar(guild: discord.Guild) -> str:
     canal = guild.get_channel(HUB_CHANNEL_ID)
     if canal is None:
         return "canal de início não encontrado! confere o `HUB_CHANNEL_ID`."
-    nova = await canal.send(view=HubView(), file=discord.File(SMP_PNG))
+    nova = await canal.send(
+        view=HubView(), files=[discord.File(ARTE / nome) for nome in (ARTE_INICIO, ARTE_SMP)]
+    )
     # troca o hub velho pelo novo. so apaga hub do proprio bot.
     async for msg in canal.history(limit=50, before=nova):
         if msg.author.id == guild.me.id and _e_hub(msg):
@@ -218,6 +263,7 @@ class Hub(commands.Cog, name="Hub"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         bot.add_view(HubView())
+        bot.add_view(RegrasView())
 
     # ─── >setuphub ───
     @commands.command(name="setuphub")

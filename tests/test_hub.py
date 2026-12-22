@@ -21,15 +21,43 @@ def _painel():
 def test_painel_sobrevive_ao_restart_e_tem_tudo():
     _view, componentes = _painel()
     texto = str(componentes)
-    for parte in ("hub:regras", "hub:smp", "axolotlsmp.png", hub.SITE_URL, hub.CONVITE_URL):
+    for parte in ("hub:regras", "hub:smp", hub.ARTE_INICIO, hub.ARTE_SMP, hub.SITE_URL, hub.CONVITE_URL):
         assert parte in texto
 
 
-def test_regras_cabem_no_embed():
-    texto = hub._embed_regras().description
+def _texto(componentes):
+    # discord soma todo texto da mensagem: teto de 4000.
+    total = ""
+    for c in componentes:
+        total += c.get("content", "") + _texto(c.get("components", []))
+    return total
+
+
+def test_regras_todas_nas_paginas_e_dentro_do_limite():
+    async def t():
+        paginas = [hub.RegrasView(p) for p in range(3)]
+        assert all(p.is_persistent() for p in paginas)
+        return [p.to_components() for p in paginas]
+
+    paginas = asyncio.run(t())
     assert len(hub.REGRAS) == 13
-    assert len(texto) <= 4096
-    assert "### 13. " in texto
+    tudo = "".join(_texto(p) for p in paginas)
+    for i, (titulo, _itens) in enumerate(hub.REGRAS, 1):
+        assert tudo.count(f"### {i}. {titulo}") == 1
+    assert all(len(_texto(p)) <= 4000 for p in paginas)
+    # uma aba por pagina, nenhuma sobrando.
+    assert "hub:regras:2" in str(paginas[0]) and "hub:regras:3" not in str(paginas[0])
+
+
+def test_aba_troca_a_pagina():
+    async def t():
+        i = MagicMock()
+        i.response.edit_message = AsyncMock()
+        aba = next(b for b in hub.RegrasView().walk_children() if getattr(b, "custom_id", "") == "hub:regras:2")
+        await aba.callback(i)
+        return _texto(i.response.edit_message.await_args.kwargs["view"].to_components())
+
+    assert "### 13. " in asyncio.run(t())
 
 
 def test_smp_mostra_ip_e_status_real(monkeypatch):
@@ -88,7 +116,7 @@ def test_publica_e_troca_so_o_hub_velho_do_bot():
     envio = canal.send.await_args.kwargs
     assert isinstance(envio["view"], hub.HubView)
     # o painel aponta pra attachment://: sem o arquivo junto o discord recusa.
-    assert envio["file"].filename == "axolotlsmp.png"
+    assert [f.filename for f in envio["files"]] == [hub.ARTE_INICIO, hub.ARTE_SMP]
     velho.delete.assert_awaited_once()
     outra.delete.assert_not_awaited()
     alheia.delete.assert_not_awaited()
