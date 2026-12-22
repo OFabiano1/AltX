@@ -1,5 +1,5 @@
 # isso aq e o hub fixo do canal de inicio: um painel so, com tudo dentro.
-# regras, smp e ip respondem so pra quem clicou. links abrem direto.
+# regras e smp respondem so pra quem clicou. links vao escritos no painel.
 
 import asyncio
 import os
@@ -28,11 +28,8 @@ SMP_PNG = Path(__file__).parent.parent / "assets" / "axolotlsmp.png"
 CONVITE_URL = "https://discord.gg/8WtmZTySdB"
 
 LINKS = (
-    ("Site", "🌐", SITE_URL),
-    ("Convite", "💌", CONVITE_URL),
-    ("Wiki", "📖", f"{SITE_URL}/wiki/"),
-    ("Redes", "📱", f"{SITE_URL}/redes/"),
-    ("GitHub", "💻", "https://github.com/Axolotl-BR"),
+    f"{CONVITE_URL} - {SITE_URL}/\n"
+    f"[Wiki]({SITE_URL}/wiki/) · [Redes]({SITE_URL}/redes/) · [GitHub](https://github.com/Axolotl-BR)"
 )
 
 # ─── regras ───
@@ -137,17 +134,14 @@ def _status_smp() -> str:
     return "🔴 **Offline agora**\n" if respostas == len(SMP_IP) else ""
 
 
-def _blocos_ip() -> str:
-    return "\n".join(f"```{ip}```" for ip in SMP_IP)
-
-
 def _embed_smp(status: str) -> discord.Embed:
+    ips = "\n".join(f"```{ip}```" for ip in SMP_IP)
     embed = discord.Embed(
         description=(
             f"# — 💎 Axolotl SMP\n{status}\n"
             "Versão: **1.21.11x até a mais recente**\n"
             "Compatibilidade: **Pirata & Original**\n"
-            f"## IP\n{_blocos_ip()}"
+            f"## IP\n{ips}"
         ),
         color=visual.PRIMARY,
     )
@@ -164,9 +158,6 @@ class HubView(discord.ui.LayoutView):
     def __init__(self):
         super().__init__(timeout=None)
         texto, linha = discord.ui.TextDisplay, discord.ui.Separator
-        links = discord.ui.ActionRow(
-            *(discord.ui.Button(label=nome, emoji=emoji, url=url) for nome, emoji, url in LINKS)
-        )
         self.add_item(discord.ui.Container(
             discord.ui.MediaGallery(discord.MediaGalleryItem(BANNER_URL)),
             texto(
@@ -181,15 +172,11 @@ class HubView(discord.ui.LayoutView):
             linha(),
             self._secao(
                 "### 💎 Axolotl SMP\n**1.21.11x até a mais recente** · **Pirata & Original**",
-                "Ver servidor", "hub:smp", self.smp,
+                "Pegar IP", "hub:smp", self.smp,
             ),
-            linha(),
-            self._secao(
-                "### 🎮 IP\nCopia, cola no Multiplayer e entra.",
-                "Pegar IP", "hub:ip", self.ip,
-            ),
+            discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{SMP_PNG.name}")),
             linha(spacing=discord.SeparatorSpacing.large),
-            links,
+            texto(f"### 🔗 Links\n{LINKS}"),
             texto("-# 🔌 Powered by Axolotl BR © 2020 - 2026 by Fabi Todos os direitos reservados"),
             accent_colour=visual.PRIMARY,
         ))
@@ -211,9 +198,6 @@ class HubView(discord.ui.LayoutView):
             embed=_embed_smp(status), file=discord.File(SMP_PNG), ephemeral=True
         )
 
-    async def ip(self, interaction: discord.Interaction):
-        await interaction.response.send_message(_blocos_ip(), ephemeral=True)
-
 
 def _e_hub(msg: discord.Message) -> bool:
     return "hub:regras" in str([c.to_dict() for c in msg.components])
@@ -223,7 +207,7 @@ async def _publicar(guild: discord.Guild) -> str:
     canal = guild.get_channel(HUB_CHANNEL_ID)
     if canal is None:
         return "canal de início não encontrado! confere o `HUB_CHANNEL_ID`."
-    nova = await canal.send(view=HubView())
+    nova = await canal.send(view=HubView(), file=discord.File(SMP_PNG))
     # troca o hub velho pelo novo. so apaga hub do proprio bot.
     async for msg in canal.history(limit=50, before=nova):
         if msg.author.id == guild.me.id and _e_hub(msg):

@@ -21,7 +21,7 @@ def _painel():
 def test_painel_sobrevive_ao_restart_e_tem_tudo():
     _view, componentes = _painel()
     texto = str(componentes)
-    for parte in ("hub:regras", "hub:smp", "hub:ip", hub.SITE_URL, hub.CONVITE_URL):
+    for parte in ("hub:regras", "hub:smp", "axolotlsmp.png", hub.SITE_URL, hub.CONVITE_URL):
         assert parte in texto
 
 
@@ -54,7 +54,7 @@ def test_cliques_respondem_so_pra_quem_clicou(monkeypatch):
 
     async def t():
         view = hub.HubView()
-        for acao in (view.regras, view.smp, view.ip):
+        for acao in (view.regras, view.smp):
             i = MagicMock()
             i.response.send_message = AsyncMock()
             i.response.defer = AsyncMock()
@@ -83,7 +83,10 @@ def test_publica_e_troca_so_o_hub_velho_do_bot():
     guild = MagicMock(me=MagicMock(id=1))
     guild.get_channel.return_value = canal
     assert "enviado" in asyncio.run(hub._publicar(guild))
-    assert isinstance(canal.send.await_args.kwargs["view"], hub.HubView)
+    envio = canal.send.await_args.kwargs
+    assert isinstance(envio["view"], hub.HubView)
+    # o painel aponta pra attachment://: sem o arquivo junto o discord recusa.
+    assert envio["file"].filename == "axolotlsmp.png"
     velho.delete.assert_awaited_once()
     outra.delete.assert_not_awaited()
     alheia.delete.assert_not_awaited()
