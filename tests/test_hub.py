@@ -47,6 +47,8 @@ def test_smp_mostra_ip_e_status_real(monkeypatch):
     monkeypatch.setattr(hub.minecraft, "_get_json", caiu)
     assert hub._status_smp() == ""
     assert "```a.exemplo```\n```b.exemplo```" in hub._embed_smp("").description
+    # a imagem mora so no painel, repetir aqui fica duplicado.
+    assert hub._embed_smp("").image.url is None
 
 
 def test_cliques_respondem_so_pra_quem_clicou(monkeypatch):

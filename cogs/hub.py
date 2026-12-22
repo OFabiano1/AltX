@@ -136,7 +136,8 @@ def _status_smp() -> str:
 
 def _embed_smp(status: str) -> discord.Embed:
     ips = "\n".join(f"```{ip}```" for ip in SMP_IP)
-    embed = discord.Embed(
+    # sem imagem: ela ja ta no painel.
+    return discord.Embed(
         description=(
             f"# — 💎 Axolotl SMP\n{status}\n"
             "Versão: **1.21.11x até a mais recente**\n"
@@ -145,8 +146,6 @@ def _embed_smp(status: str) -> discord.Embed:
         ),
         color=visual.PRIMARY,
     )
-    embed.set_image(url="attachment://axolotlsmp.png")
-    return embed
 
 
 # ─── painel ───
@@ -194,9 +193,7 @@ class HubView(discord.ui.LayoutView):
         # a checagem do servidor pode passar dos 3s do discord: confirma antes.
         await interaction.response.defer(ephemeral=True, thinking=True)
         status = await asyncio.to_thread(_status_smp)
-        await interaction.followup.send(
-            embed=_embed_smp(status), file=discord.File(SMP_PNG), ephemeral=True
-        )
+        await interaction.followup.send(embed=_embed_smp(status), ephemeral=True)
 
 
 def _e_hub(msg: discord.Message) -> bool:
