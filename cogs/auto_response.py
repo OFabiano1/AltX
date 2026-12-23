@@ -21,9 +21,10 @@ REPOST_GIF = REPOST_GIF.strip()
 # utc-3 fixo, mesmo do resto do bot.
 TZ = datetime.timezone(datetime.timedelta(hours=-3))
 
-# oi no chat: so saudacao sozinha (oi, ola + bom/boa dia/tarde/noite/madrugada).
+# oi no chat: saudacao sozinha (oi, ola + bom/boa dia/tarde/noite/madrugada)
+# ou com chat/xat no fim: "oi chat", "bom dia, xat".
 OI_RE = re.compile(
-    r"^(o+i+|ol[áa]|bom dia|boa tarde|boa noite|boa madrugada)[?!.,]*$",
+    r"^(o+i+|ol[áa]|bom dia|boa tarde|boa noite|boa madrugada)([\s,]+(chat|xat))?[?!.,]*$",
     re.IGNORECASE,
 )
 
