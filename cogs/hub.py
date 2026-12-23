@@ -19,7 +19,7 @@ from cogs.updates import CANAL_ID as UPDATES_CHANNEL_ID
 # ─── configure aqui ou no .env ───
 HUB_CHANNEL_ID = data.env_int("HUB_CHANNEL_ID", 994118850427760710)
 # ips do smp separados por virgula, o env so sobrescreve.
-_SMP_IP = "Axolotl.enxada.host,AxolotlSMP.enxada.host"
+_SMP_IP = "axolotl.enxada.gg,axolotlsmp.jogar.io"
 SMP_IP = [ip.strip() for ip in (os.getenv("SMP_IP") or _SMP_IP).split(",") if ip.strip()]
 # diz se o servidor ta de pe de verdade, na hora do clique.
 STATUS_API = "https://api.mcsrvstat.us/3/"
