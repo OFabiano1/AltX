@@ -74,7 +74,12 @@ def test_smp_mostra_ip_e_status_real(monkeypatch):
 
     monkeypatch.setattr(hub.minecraft, "_get_json", caiu)
     assert hub._status_smp() == ""
-    assert "```a.exemplo```\n```b.exemplo```" in hub._embed_smp("").description
+    texto = hub._embed_smp("").description
+    java, bedrock = texto.split("## IP Bedrock")
+    assert "```a.exemplo```\n```b.exemplo```" in java
+    # bedrock fica separado, com a porta dele.
+    assert hub.BEDROCK_IP in bedrock and str(hub.BEDROCK_PORTA) in bedrock
+    assert hub.BEDROCK_IP not in java
     # a imagem mora so no painel, repetir aqui fica duplicado.
     assert hub._embed_smp("").image.url is None
 

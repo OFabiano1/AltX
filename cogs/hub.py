@@ -18,9 +18,17 @@ from cogs.updates import CANAL_ID as UPDATES_CHANNEL_ID
 
 # ─── configure aqui ou no .env ───
 HUB_CHANNEL_ID = data.env_int("HUB_CHANNEL_ID", 994118850427760710)
-# ips do smp separados por virgula, o env so sobrescreve.
-_SMP_IP = "axolotlsmp.jogar.io,axolotl.enxada.gg,enx-cirion-7.enx.host:10046"
+# ips do java separados por virgula, o env so sobrescreve.
+_SMP_IP = "axolotlsmp.jogar.io,axolotl.enxada.gg"
 SMP_IP = [ip.strip() for ip in (os.getenv("SMP_IP") or _SMP_IP).split(",") if ip.strip()]
+# o bedrock pede ip e porta em campos separados.
+BEDROCK_IP, BEDROCK_PORTA = "enx-cirion-7.enx.host", 10047
+# aparece no painel e no pegar ip.
+SMP_INFO = (
+    "Versão: **26.3 até a mais recente**\n"
+    "Edição: **Java & Bedrock**\n"
+    "Compatibilidade: **Pirata & Original**"
+)
 # diz se o servidor ta de pe de verdade, na hora do clique.
 STATUS_API = "https://api.mcsrvstat.us/3/"
 
@@ -170,9 +178,9 @@ def _embed_smp(status: str) -> discord.Embed:
     return discord.Embed(
         description=(
             f"# — 💎 Axolotl SMP\n{status}\n"
-            "Versão: **1.21.11x até a mais recente**\n"
-            "Compatibilidade: **Pirata & Original**\n"
-            f"## IP\n{ips}"
+            f"{SMP_INFO}\n"
+            f"## IP Java\n{ips}\n"
+            f"## IP Bedrock\n```{BEDROCK_IP}```\nPorta: **{BEDROCK_PORTA}**"
         ),
         color=visual.PRIMARY,
     )
@@ -201,9 +209,7 @@ class HubView(discord.ui.LayoutView):
             ),
             self._arte(ARTE_SMP, "letreiro Axolotl SMP"),
             self._secao(
-                "Versão: **1.21.11x até a mais recente**\n"
-                "Compatibilidade: **Pirata & Original**",
-                "Pegar IP", "hub:smp", self.smp,
+                SMP_INFO, "Pegar IP", "hub:smp", self.smp,
             ),
             linha(),
             texto(
